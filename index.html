@@ -1,0 +1,199 @@
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+  import {
+    getAuth,
+    GoogleAuthProvider,
+    signInWithPopup,
+    signOut,
+    onAuthStateChanged
+  } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+  import {
+    getFirestore,
+    doc,
+    getDoc,
+    setDoc,
+    deleteDoc,
+    collection,
+    getDocs
+  } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyAkJAmq55taYvLVCqZXAB9fjT5J1_oVwrI",
+    authDomain: "tapi-sales.firebaseapp.com",
+    projectId: "tapi-sales",
+    storageBucket: "tapi-sales.firebasestorage.app",
+    messagingSenderId: "896912410132",
+    appId: "1:896912410132:web:7c24ce815792f88378c901",
+    measurementId: "G-M6KLV04ZGR"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const auth = getAuth(app);
+  const db = getFirestore(app);
+  const provider = new GoogleAuthProvider();
+
+  // 1. Login screen par "Sign in with Google" button add karein
+  const loginForm = document.querySelector('#loginOverlay form');
+  if (loginForm && !document.getElementById('fbGoogleLoginBtn')) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.id = 'fbGoogleLoginBtn';
+    btn.className = 'w-full py-2.5 mt-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold shadow transition flex items-center justify-center gap-2';
+    btn.textContent = 'Sign in with Google (Authorized Email)';
+    btn.onclick = async () => {
+      try {
+        await signInWithPopup(auth, provider);
+      } catch (err) {
+        const errEl = document.getElementById('loginErrorMsg');
+        if (errEl) {
+          errEl.textContent = 'Login fail: ' + err.message;
+          errEl.classList.remove('hidden');
+        }
+      }
+    };
+    loginForm.appendChild(btn);
+  }
+
+  // 2. Users & Permissions Manager form me Email field add karein
+  const userNameInput = document.getElementById('inputUserName');
+  if (userNameInput && !document.getElementById('inputUserEmail')) {
+    const wrap = document.createElement('div');
+    wrap.innerHTML = `
+      <label class="block text-xs font-semibold text-slate-600 mb-1">Authorized Gmail (Firebase Login) *</label>
+      <input id="inputUserEmail" type="email" placeholder="e.g. staff@gmail.com" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl" />
+    `;
+    userNameInput.closest('div').after(wrap);
+  }
+
+  // 3. Firestore helper functions
+  window.fbSaveAllowedUser = async (email, payload) => {
+    const key = String(email || '').trim().toLowerCase();
+    if (!key) return;
+    await setDoc(doc(db, 'allowed_users', key), {
+      name: payload.name || key,
+      email: key,
+      role: String(payload.role || 'salesman').toLowerCase(),
+      salesman: payload.salesman || '',
+      perms: payload.perms || {},
+      active: payload.active !== false
+    }, { merge: true });
+  };
+
+  window.fbRemoveAllowedUser = async (email) => {
+    const key = String(email || '').trim().toLowerCase();
+    if (!key || key === 'tapisale9@gmail.com') return;
+    await deleteDoc(doc(db, 'allowed_users', key));
+  };
+
+  window.fbSyncUsersFromCloud = async () => {
+    try {
+      const qs = await getDocs(collection(db, 'allowed_users'));
+      const cloudUsers = qs.docs.map(d => {
+        const x = d.data();
+        return {
+          id: d.id,
+          email: d.id,
+          name: x.name || d.id,
+          pin: '',
+          role: String(x.role || 'salesman').toLowerCase(),
+          salesman: x.salesman || '',
+          active: x.active !== false,
+          perms: x.perms || {
+            party: true, salesman: true, desk: false, payments: true,
+            pdf: false, addBill: false, receivePay: true, ledger: true, export: true
+          }
+        };
+      });
+      if (cloudUsers.length && Array.isArray(window.users)) {
+        window.users = cloudUsers;
+        if (typeof window.saveUsers === 'function') window.saveUsers();
+        if (typeof window.renderUsersList === 'function') window.renderUsersList();
+      }
+    } catch (e) {
+      console.warn('Cloud user sync skipped:', e.message);
+    }
+  };
+
+  // 4. Save User button ko Firestore se connect karein
+  const origSaveUser = window.saveUser;
+  window.saveUser = async function (e) {
+    if (e) e.preventDefault();
+    const email = (document.getElementById('inputUserEmail')?.value || '').trim().toLowerCase();
+    const name = (document.getElementById('inputUserName')?.value || '').trim();
+    const role = (document.getElementById('inputUserRole')?.value || 'salesman').toLowerCase();
+    const salesman = role === 'admin' ? '' : (document.getElementById('inputUserSalesman')?.value || '').trim();
+    const perms = {
+      party: !!document.getElementById('perm_party')?.checked,
+      salesman: !!document.getElementById('perm_salesman')?.checked,
+      desk: !!document.getElementById('perm_desk')?.checked,
+      payments: !!document.getElementById('perm_payments')?.checked,
+      pdf: !!document.getElementById('perm_pdf')?.checked,
+      addBill: !!document.getElementById('perm_addBill')?.checked,
+      receivePay: !!document.getElementById('perm_receivePay')?.checked,
+      ledger: !!document.getElementById('perm_ledger')?.checked,
+      tally: !!document.getElementById('perm_tally')?.checked,
+      export: !!document.getElementById('perm_export')?.checked,
+      dashboard: !!document.getElementById('perm_dashboard')?.checked
+    };
+
+    if (typeof origSaveUser === 'function') origSaveUser(e);
+
+    if (email) {
+      try {
+        await window.fbSaveAllowedUser(email, { name, role, salesman, perms, active: true });
+        if (typeof window.showToast === 'function') {
+          window.showToast(`Firebase permission saved for ${email}`);
+        }
+      } catch (err) {
+        alert('Firestore save error: ' + err.message);
+      }
+    }
+  };
+
+  // 5. Har Google Login par Firestore permission check karein
+  onAuthStateChanged(auth, async (user) => {
+    const errEl = document.getElementById('loginErrorMsg');
+    if (!user || !user.email) {
+      document.getElementById('loginOverlay')?.classList.remove('hidden');
+      return;
+    }
+
+    const emailKey = user.email.toLowerCase();
+    const snap = await getDoc(doc(db, 'allowed_users', emailKey));
+
+    if (!snap.exists() || snap.data().active !== true) {
+      await signOut(auth);
+      if (errEl) {
+        errEl.textContent = `Access Denied: ${user.email} ko login permission nahi hai.`;
+        errEl.classList.remove('hidden');
+      }
+      document.getElementById('loginOverlay')?.classList.remove('hidden');
+      return;
+    }
+
+    const uData = snap.data();
+    window.activeUser = {
+      id: emailKey,
+      email: emailKey,
+      name: uData.name || user.displayName || emailKey,
+      role: String(uData.role || 'salesman').toLowerCase(),
+      salesman: uData.salesman || '',
+      perms: uData.perms || {
+        party: true, salesman: true, ledger: true, receivePay: true
+      }
+    };
+
+    if (errEl) errEl.classList.add('hidden');
+    sessionStorage.setItem('debtor_auth_logged_in_v1', '1');
+    document.getElementById('loginOverlay')?.classList.add('hidden');
+    if (window.activeUser.role === 'admin') await window.fbSyncUsersFromCloud();
+    if (typeof window.renderAll === 'function') window.renderAll();
+  });
+
+  // 6. Logout par Firebase se bhi sign out karein
+  const origLogout = window.logoutUser;
+  window.logoutUser = async () => {
+    await signOut(auth);
+    if (typeof origLogout === 'function') origLogout();
+  };
+</script>
