@@ -6083,7 +6083,7 @@ document.getElementById('deskTableBody')?.closest('table').classList.add('dk-fit
     sendEmailVerification,
     sendPasswordResetEmail,
     setPersistence,
-    browserSessionPersistence,
+    browserLocalPersistence,
     signOut,
     onAuthStateChanged
   } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
@@ -6115,14 +6115,14 @@ document.getElementById('deskTableBody')?.closest('table').classList.add('dk-fit
 
   // 1. User ID + password login (dono compulsory)
   const toId = v => String(v || '').trim().toLowerCase();
-  setPersistence(auth, browserSessionPersistence);
+  setPersistence(auth, browserLocalPersistence);
   const PW_OK = 'tapi_pw_ok';
   window.handleLoginSubmit = async e => {
     e.preventDefault();
     const errEl = document.getElementById('loginErrorMsg');
     errEl.classList.add('hidden');
     const pwd = document.getElementById('loginPassword').value;
-    sessionStorage.removeItem(PW_OK);
+    localStorage.removeItem(PW_OK);
     try {
       const g = new GoogleAuthProvider();
       g.setCustomParameters({ prompt: 'select_account' });
@@ -6131,7 +6131,8 @@ document.getElementById('deskTableBody')?.closest('table').classList.add('dk-fit
       // pehli baar: password set hoga, uske baad wahi check hoga
       if (user.providerData.some(x => x.providerId === 'password')) await reauthenticateWithCredential(user, cred);
       else await linkWithCredential(user, cred);
-      sessionStorage.setItem(PW_OK, user.uid);
+      localStorage.setItem(PW_OK, user.uid);
+      localStorage.setItem('tapi_login_at', Date.now());
       document.getElementById('loginPassword').value = '';
       await enter(user);
     } catch (err) {
@@ -6254,6 +6255,8 @@ document.getElementById('deskTableBody')?.closest('table').classList.add('dk-fit
   };
 
   // 5. Har Google Login par Firestore permission check karein
+  const expired = () => Date.now() - Number(localStorage.getItem('tapi_login_at') || 0) >= 24 * 60 * 60 * 1000;
+  setInterval(() => { if (auth.currentUser && localStorage.getItem(PW_OK) && expired()) window.logoutUser(); }, 60000);
   onAuthStateChanged(auth, enter);
   async function enter(user) {
     const errEl = document.getElementById('loginErrorMsg');
@@ -6271,11 +6274,12 @@ document.getElementById('deskTableBody')?.closest('table').classList.add('dk-fit
       return;
     }
 
-    if (sessionStorage.getItem(PW_OK) !== user.uid) {
+    if (localStorage.getItem(PW_OK) !== user.uid) {
       sessionStorage.removeItem('debtor_auth_logged_in_v1');
       document.getElementById('loginOverlay')?.classList.remove('hidden');
       return;
     }
+    if (expired()) return window.logoutUser();
     const emailKey = user.email.toLowerCase();
     const snap = await getDoc(doc(db, 'allowed_users', emailKey));
 
@@ -6362,7 +6366,7 @@ document.getElementById('deskTableBody')?.closest('table').classList.add('dk-fit
   // 6. Logout par Firebase se bhi sign out karein
   const origLogout = window.logoutUser;
   window.logoutUser = async () => {
-    sessionStorage.removeItem(PW_OK);
+    localStorage.removeItem(PW_OK);
     stop?.();
     if (typeof origLogout === 'function') origLogout();
     await signOut(auth);
