@@ -2280,6 +2280,34 @@ th, td { border-bottom: 1px solid #e2e8f0; padding: 8px 10px; }
       })).sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.receiptNo.localeCompare(a.receiptNo));
     }
 
+    let entryView = false;
+    const ENTRY_KEY = 'debtor_entry_done_v1';
+    const entryList = () => { try { return JSON.parse(localStorage.getItem(ENTRY_KEY)) || []; } catch (e) { return []; } };
+    const entryId = r => r.receiptNo + '|' + normalizePartyKey(r.partyName);
+    function entryControls(tbody, count) {
+      let bar = document.getElementById('entryBar');
+      if (!bar) {
+        bar = document.createElement('div');
+        bar.id = 'entryBar';
+        bar.className = 'flex gap-2 items-center p-2';
+        bar.innerHTML = '<button type="button" id="entryFolderBtn" class="px-3 py-1.5 rounded-lg bg-amber-500 text-white text-xs font-bold"></button><button type="button" id="entrySaveBtn" class="px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-bold">Save</button>';
+        tbody.closest('table').before(bar);
+        const th = document.createElement('th');
+        th.className = 'py-2 px-3 text-left';
+        th.textContent = 'Entry';
+        tbody.closest('table').querySelector('thead tr').prepend(th);
+        document.getElementById('entryFolderBtn').onclick = () => { entryView = !entryView; renderPaymentsReport(); };
+        document.getElementById('entrySaveBtn').onclick = () => {
+          const off = [...tbody.querySelectorAll('.entry-tick:not(:checked)')].map(c => c.dataset.id);
+          localStorage.setItem(ENTRY_KEY, JSON.stringify(entryList().filter(x => !off.includes(x))));
+          renderPaymentsReport();
+          showToast(off.length ? off.length + ' entry wapas report me aa gayi.' : 'Koi tick nahi hataya.');
+        };
+      }
+      document.getElementById('entryFolderBtn').textContent = entryView ? '← Payments Report' : `📁 Entry (${count})`;
+      document.getElementById('entrySaveBtn').classList.toggle('hidden', !entryView);
+    }
+
     function renderPaymentsReport() {
       const tbody = document.getElementById('paymentsReportBody');
       if (!tbody) return;
@@ -2294,16 +2322,21 @@ th, td { border-bottom: 1px solid #e2e8f0; padding: 8px 10px; }
       document.getElementById('repTotalDiscount').textContent = formatINR(totDisc);
       document.getElementById('repTotalSettled').textContent = formatINR(totRec + totDisc);
 
-      if (rows.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="10" class="py-8 text-center text-slate-400">No payments found.</td></tr>';
+      const done = new Set(entryList());
+      entryControls(tbody, rows.filter(r => done.has(entryId(r))).length);
+      const shown = rows.filter(r => done.has(entryId(r)) === entryView);
+
+      if (shown.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="11" class="py-8 text-center text-slate-400">No payments found.</td></tr>';
         return;
       }
 
-      tbody.innerHTML = rows.map(r => {
+      tbody.innerHTML = shown.map(r => {
         const er = encodeURIComponent(r.receiptNo);
         const ep = encodeURIComponent(r.partyName);
         return `
           <tr class="hover:bg-slate-50">
+            <td class="py-2 px-3"><input type="checkbox" class="entry-tick w-4 h-4" data-id="${escapeHtml(entryId(r))}" ${entryView ? 'checked' : ''} /></td>
             <td class="py-2 px-3 whitespace-nowrap">
               <button type="button" data-rv-no="${er}" data-rv-party="${ep}" class="rv-open-btn font-bold text-indigo-700 hover:underline">${escapeHtml(r.receiptNo)}</button>
             </td>
@@ -2326,6 +2359,11 @@ th, td { border-bottom: 1px solid #e2e8f0; padding: 8px 10px; }
         `;
       }).join('');
 
+      if (!entryView) tbody.querySelectorAll('.entry-tick').forEach(c => c.onchange = () => {
+        localStorage.setItem(ENTRY_KEY, JSON.stringify([...new Set([...entryList(), c.dataset.id])]));
+        renderPaymentsReport();
+        showToast('Entry folder me chala gaya.');
+      });
       tbody.querySelectorAll('.rv-open-btn').forEach(btn => {
         btn.addEventListener('click', () => openReceiptViewModal(decodeURIComponent(btn.dataset.rvNo), decodeURIComponent(btn.dataset.rvParty)));
       });
@@ -6323,7 +6361,7 @@ document.getElementById('deskTableBody')?.closest('table').classList.add('dk-fit
 
   // Data sync (bills, on-account, salesman map, receipt no.)
   const SYNC = [STORAGE_KEY, ON_ACCOUNT_KEY, SALESMAN_MAP_KEY, RECEIPT_SEQ_KEY,
-    'debtor_tally_parties_v1', 'debtor_tally_party_details_v1', 'debtor_tally_items_v1'];
+    'debtor_tally_parties_v1', 'debtor_tally_party_details_v1', 'debtor_tally_items_v1', 'debtor_entry_done_v1'];
   const SIZE = 250000, last = {};
   let started = false, ready = false, stop = null;
   function startDataSync() {
@@ -6346,7 +6384,7 @@ document.getElementById('deskTableBody')?.closest('table').classList.add('dk-fit
       });
       ready = true;
       if (changed) {
-        loadData(); renderAll();
+        loadData(); renderAll(); renderPaymentsReport();
         const f = document.getElementById('safariDeskFrame');
         if (f && document.getElementById('safariDeskOverlay').style.display !== 'block') f.removeAttribute('srcdoc');
       }
