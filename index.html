@@ -6319,7 +6319,8 @@ document.getElementById('deskTableBody')?.closest('table').classList.add('dk-fit
   }
 
   // Data sync (bills, on-account, salesman map, receipt no.)
-  const SYNC = [STORAGE_KEY, ON_ACCOUNT_KEY, SALESMAN_MAP_KEY, RECEIPT_SEQ_KEY];
+  const SYNC = [STORAGE_KEY, ON_ACCOUNT_KEY, SALESMAN_MAP_KEY, RECEIPT_SEQ_KEY,
+    'debtor_tally_parties_v1', 'debtor_tally_party_details_v1', 'debtor_tally_items_v1'];
   const SIZE = 250000, last = {};
   let started = false, ready = false, stop = null;
   function startDataSync() {
@@ -6341,7 +6342,11 @@ document.getElementById('deskTableBody')?.closest('table').classList.add('dk-fit
         last[k] = val;
       });
       ready = true;
-      if (changed) { loadData(); renderAll(); }
+      if (changed) {
+        loadData(); renderAll();
+        const f = document.getElementById('safariDeskFrame');
+        if (f && document.getElementById('safariDeskOverlay').style.display !== 'block') f.removeAttribute('srcdoc');
+      }
       push();
     }, err => { if (auth.currentUser) alert('Firebase sync error: ' + err.message); });
     setInterval(push, 3000);
