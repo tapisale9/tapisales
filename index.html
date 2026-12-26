@@ -4873,13 +4873,15 @@ th, td { border-bottom: 1px solid #e2e8f0; padding: 8px 10px; }
             openingBalance:x.openingBalance||'', closingBalance:x.closingBalance||''
           };
         });
-        localStorage.setItem('debtor_tally_parties_v1',JSON.stringify(names));
-        localStorage.setItem('debtor_tally_party_details_v1',JSON.stringify(details));
+        const prevN=JSON.parse(localStorage.getItem('debtor_tally_parties_v1')||'[]');
+        const prevD=JSON.parse(localStorage.getItem('debtor_tally_party_details_v1')||'{}');
+        localStorage.setItem('debtor_tally_parties_v1',JSON.stringify([...new Set([...prevN,...names])].sort((a,b)=>a.localeCompare(b))));
+        localStorage.setItem('debtor_tally_party_details_v1',JSON.stringify({...prevD,...details}));
         renderAll();renderSalesmanDesk();
         tpMessage('Party Sync complete: '+names.length+' ledger / party names import hue. Group field missing ho tab bhi party skip nahi hogi.',true);
       }else if(kind==='items'){
         const names=[...new Set(rows.map(x=>String(x.name||x.itemName||x.stockItem||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
-        localStorage.setItem('debtor_tally_items_v1',JSON.stringify(names));
+        localStorage.setItem('debtor_tally_items_v1',JSON.stringify([...new Set([...JSON.parse(localStorage.getItem('debtor_tally_items_v1')||'[]'),...names])].sort((a,b)=>a.localeCompare(b))));
         tpMessage('Item Sync complete: '+names.length+' stock item names save hue.',true);
       }else{
         const old=new Map((bills||[]).map(b=>[normalizePartyKey(b.partyName)+'|'+String(b.billNo).replace(/\s+/g,'').toUpperCase(),b]));
@@ -4895,7 +4897,8 @@ th, td { border-bottom: 1px solid #e2e8f0; padding: 8px 10px; }
           const paid=o ? Math.max(Number(o.paidAmount)||0,paidFromPayments) : 0;
           return {id:o?.id||'tallyprime_'+Date.now()+'_'+i,partyName,billNo,billDate,billAmount:round2(outstanding+paid),paidAmount:round2(paid),mobile:o?.mobile||r.mobile||'',salesman:o?.salesman||partySalesmanMap[normalizePartyKey(partyName)]||'Unassigned',payments:priorPayments,source:'tally',tallyOutstanding:round2(outstanding),tallyOverdueDays:Number(r.billOverdue??r.overdueDays??0)||0};
         }).filter(x=>x.partyName&&x.billNo);
-        old.forEach(o=>{if(o.source!=='tally'||(o.payments||[]).length)incoming.push(o)});
+        if(!incoming.length)throw new Error('Valid outstanding bills nahi mile.');
+        old.forEach(o=>{if(o.source!=='tally')incoming.push(o);else if((o.payments||[]).length)incoming.push({...o,paidAmount:o.billAmount,tallyOutstanding:0})});
         if(!incoming.length)throw new Error('Valid outstanding bills nahi mile.');
         bills=incoming;saveData();renderAll();
         tpMessage('Outstanding Sync complete: '+incoming.length+' bills import/update hue. Tally ke negative amount ko positive outstanding maana gaya; matched app payments preserve kiye gaye.',true);
