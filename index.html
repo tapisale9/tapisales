@@ -942,6 +942,7 @@ th, td { border-bottom: 1px solid #e2e8f0; padding: 8px 10px; }
         if (errEl) { errEl.textContent = 'User ID not found. Please check your credentials.'; errEl.classList.remove('hidden'); }
         return;
       }
+      if (matched.email) { if (errEl) { errEl.textContent = 'Is user ke liye Sign in with Google use karein.'; errEl.classList.remove('hidden'); } return; }
       const expectedPin = String(matched.pin || (matched.role === 'admin' ? '1234' : '')).trim();
       if (expectedPin && pwd !== expectedPin) {
         if (errEl) { errEl.textContent = 'Incorrect Password / PIN. Please try again.'; errEl.classList.remove('hidden'); }
@@ -3113,6 +3114,7 @@ th, td { border-bottom: 1px solid #e2e8f0; padding: 8px 10px; }
     }
     function resetUserForm() {
       document.getElementById('editUserId').value = '';
+      const em = document.getElementById('inputUserEmail'); if (em) em.value = '';
       document.getElementById('userFormTitle').textContent = 'Add New User';
       document.getElementById('inputUserName').value = '';
       document.getElementById('inputUserPin').value = '';
@@ -3184,6 +3186,7 @@ th, td { border-bottom: 1px solid #e2e8f0; padding: 8px 10px; }
         document.getElementById('editUserId').value = u.id;
         document.getElementById('userFormTitle').textContent = 'Edit User: ' + u.name;
         document.getElementById('inputUserName').value = u.name;
+        const em = document.getElementById('inputUserEmail'); if (em) em.value = u.email || '';
         document.getElementById('inputUserPin').value = u.pin || '';
         document.getElementById('inputUserRole').value = u.role;
         document.getElementById('inputUserSalesman').value = u.salesman || '';
@@ -6098,7 +6101,9 @@ document.getElementById('deskTableBody')?.closest('table').classList.add('dk-fit
     setDoc,
     deleteDoc,
     collection,
-    getDocs
+    getDocs,
+    writeBatch,
+    onSnapshot
   } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
   const firebaseConfig = {
@@ -6188,8 +6193,8 @@ document.getElementById('deskTableBody')?.closest('table').classList.add('dk-fit
           }
         };
       });
-      if (cloudUsers.length && Array.isArray(window.users)) {
-        window.users = cloudUsers;
+      if (cloudUsers.length) {
+        users = [...users.filter(u => !u.email && !cloudUsers.some(c => c.name === u.name)), ...cloudUsers];
         if (typeof window.saveUsers === 'function') window.saveUsers();
         if (typeof window.renderUsersList === 'function') window.renderUsersList();
       }
@@ -6206,21 +6211,13 @@ document.getElementById('deskTableBody')?.closest('table').classList.add('dk-fit
     const name = (document.getElementById('inputUserName')?.value || '').trim();
     const role = (document.getElementById('inputUserRole')?.value || 'salesman').toLowerCase();
     const salesman = role === 'admin' ? '' : (document.getElementById('inputUserSalesman')?.value || '').trim();
-    const perms = {
-      party: !!document.getElementById('perm_party')?.checked,
-      salesman: !!document.getElementById('perm_salesman')?.checked,
-      desk: !!document.getElementById('perm_desk')?.checked,
-      payments: !!document.getElementById('perm_payments')?.checked,
-      pdf: !!document.getElementById('perm_pdf')?.checked,
-      addBill: !!document.getElementById('perm_addBill')?.checked,
-      receivePay: !!document.getElementById('perm_receivePay')?.checked,
-      ledger: !!document.getElementById('perm_ledger')?.checked,
-      tally: !!document.getElementById('perm_tally')?.checked,
-      export: !!document.getElementById('perm_export')?.checked,
-      dashboard: !!document.getElementById('perm_dashboard')?.checked
-    };
+    const perms = {};
+    document.querySelectorAll('input[id^="perm_"]').forEach(c => perms[c.id.slice(5)] = c.checked);
+    const editId = document.getElementById('editUserId').value;
 
     if (typeof origSaveUser === 'function') origSaveUser(e);
+    const saved = editId ? users.find(u => u.id === editId) : users[users.length - 1];
+    if (saved && email) { saved.email = email; saveUsers(); }
 
     if (email) {
       try {
@@ -6256,7 +6253,8 @@ document.getElementById('deskTableBody')?.closest('table').classList.add('dk-fit
     }
 
     const uData = snap.data();
-    window.activeUser = {
+    if (document.readyState !== 'complete') await new Promise(r => addEventListener('load', r, { once: true }));
+    activeUser = {
       id: emailKey,
       email: emailKey,
       name: uData.name || user.displayName || emailKey,
@@ -6270,9 +6268,59 @@ document.getElementById('deskTableBody')?.closest('table').classList.add('dk-fit
     if (errEl) errEl.classList.add('hidden');
     sessionStorage.setItem('debtor_auth_logged_in_v1', '1');
     document.getElementById('loginOverlay')?.classList.add('hidden');
-    if (window.activeUser.role === 'admin') await window.fbSyncUsersFromCloud();
+    if (activeUser.role === 'admin') await window.fbSyncUsersFromCloud();
+    const i = users.findIndex(u => u.id === emailKey);
+    if (i < 0) users.push(activeUser); else users[i] = activeUser;
+    saveUsers();
+    localStorage.setItem(ACTIVE_USER_KEY, emailKey);
+    startDataSync();
     if (typeof window.renderAll === 'function') window.renderAll();
   });
+
+  // Data sync (bills, on-account, salesman map, receipt no.)
+  const SYNC = [STORAGE_KEY, ON_ACCOUNT_KEY, SALESMAN_MAP_KEY, RECEIPT_SEQ_KEY];
+  const SIZE = 250000, last = {};
+  let started = false, ready = false;
+  function startDataSync() {
+    if (started) return;
+    started = true;
+    onSnapshot(collection(db, 'app_data'), snap => {
+      if (snap.metadata.fromCache || snap.metadata.hasPendingWrites) return;
+      const docs = Object.fromEntries(snap.docs.map(d => [d.id, d.data()]));
+      let changed = false;
+      SYNC.forEach(k => {
+        if (!docs[k]) return;
+        const val = Array.from({ length: docs[k].n }, (_, i) => docs[k + '__' + i]?.v ?? '').join('');
+        const local = localStorage.getItem(k);
+        if (val !== local) {
+          if (!ready && local) localStorage.setItem('backup_' + k, local);
+          localStorage.setItem(k, val);
+          changed = true;
+        }
+        last[k] = val;
+      });
+      ready = true;
+      if (changed) { loadData(); renderAll(); }
+      push();
+    }, err => alert('Firebase sync error: ' + err.message));
+    setInterval(push, 3000);
+  }
+  async function push() {
+    if (!ready || !auth.currentUser) return;
+    for (const k of SYNC) {
+      const val = localStorage.getItem(k);
+      if (val === null || val === last[k]) continue;
+      // demo data cloud me nahi bhejna
+      if (k === STORAGE_KEY && !last[k] && val.includes('"id":"b1"')) continue;
+      const old = last[k];
+      last[k] = val;
+      const batch = writeBatch(db), n = Math.ceil(val.length / SIZE) || 1;
+      for (let i = 0; i < n; i++) batch.set(doc(db, 'app_data', k + '__' + i), { v: val.slice(i * SIZE, (i + 1) * SIZE) });
+      batch.set(doc(db, 'app_data', k), { n });
+      try { await batch.commit(); }
+      catch (e) { last[k] = old; console.warn('Sync failed:', e.message); if (typeof showToast === 'function') showToast('Sync fail: ' + e.message); }
+    }
+  }
 
   // 6. Logout par Firebase se bhi sign out karein
   const origLogout = window.logoutUser;
