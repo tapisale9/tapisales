@@ -6317,11 +6317,11 @@ document.getElementById('deskTableBody')?.closest('table').classList.add('dk-fit
   // Data sync (bills, on-account, salesman map, receipt no.)
   const SYNC = [STORAGE_KEY, ON_ACCOUNT_KEY, SALESMAN_MAP_KEY, RECEIPT_SEQ_KEY];
   const SIZE = 250000, last = {};
-  let started = false, ready = false;
+  let started = false, ready = false, stop = null;
   function startDataSync() {
     if (started) return;
     started = true;
-    onSnapshot(collection(db, 'app_data'), snap => {
+    stop = onSnapshot(collection(db, 'app_data'), snap => {
       if (snap.metadata.fromCache || snap.metadata.hasPendingWrites) return;
       const docs = Object.fromEntries(snap.docs.map(d => [d.id, d.data()]));
       let changed = false;
@@ -6339,7 +6339,7 @@ document.getElementById('deskTableBody')?.closest('table').classList.add('dk-fit
       ready = true;
       if (changed) { loadData(); renderAll(); }
       push();
-    }, err => alert('Firebase sync error: ' + err.message));
+    }, err => { if (auth.currentUser) alert('Firebase sync error: ' + err.message); });
     setInterval(push, 3000);
   }
   async function push() {
@@ -6363,8 +6363,10 @@ document.getElementById('deskTableBody')?.closest('table').classList.add('dk-fit
   const origLogout = window.logoutUser;
   window.logoutUser = async () => {
     sessionStorage.removeItem(PW_OK);
-    await signOut(auth);
+    stop?.();
     if (typeof origLogout === 'function') origLogout();
+    await signOut(auth);
+    location.reload();
   };
 </script>
 </body>
