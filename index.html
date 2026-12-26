@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
-  <title>Debtor Outstanding Manager</title>
+  <title>TAPI SALES</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -79,6 +79,12 @@ table { width: 100%; border-collapse: collapse; }
 th, td { border-bottom: 1px solid #e2e8f0; padding: 8px 10px; }
 </style>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+.bg-emerald-500,.bg-emerald-600,.bg-emerald-700{background-color:#233e8a!important}
+.hover\:bg-emerald-400:hover,.hover\:bg-emerald-700:hover{background-color:#1a2f6b!important}
+.focus\:ring-emerald-500:focus{--tw-ring-color:#233e8a!important}
+.text-emerald-100{color:#dbeafe!important}
+</style>
 </head>
 <body class="bg-slate-100 text-slate-800 min-h-screen pb-20 sm:pb-6">
 
@@ -86,8 +92,8 @@ th, td { border-bottom: 1px solid #e2e8f0; padding: 8px 10px; }
   <div id="loginOverlay" class="fixed inset-0 z-[999] bg-slate-950 flex items-center justify-center p-4">
     <div class="w-full max-w-sm bg-white rounded-2xl shadow-2xl overflow-hidden animate-fade-in">
       <div class="bg-emerald-700 px-6 py-5 text-white text-center">
-        <div class="w-12 h-12 rounded-2xl bg-white/15 mx-auto flex items-center justify-center font-extrabold text-2xl mb-2">₹</div>
-        <h2 class="text-lg font-extrabold tracking-tight">Debtor Outstanding Manager</h2>
+        <img src="data:image/jpeg;base64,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" alt="Safari" class="w-24 h-24 rounded-2xl mx-auto mb-2 ring-2 ring-white/30 object-cover" />
+        <h2 class="text-lg font-extrabold tracking-tight">TAPI SALES</h2>
         <p class="text-xs text-emerald-100 mt-0.5">Please sign in to continue</p>
       </div>
       <form onsubmit="handleLoginSubmit(event)" class="p-5 space-y-3.5 text-sm">
@@ -109,9 +115,9 @@ th, td { border-bottom: 1px solid #e2e8f0; padding: 8px 10px; }
   <header class="sticky top-0 z-30 bg-slate-900 text-white shadow-md">
     <div class="max-w-7xl mx-auto px-3 sm:px-5 py-2.5 flex items-center justify-between gap-2">
       <div class="flex items-center gap-2.5 min-w-0">
-        <button type="button" onclick="toggleSummaryDrawer()" title="Show Summary (Total Outstanding, Debtors, Salesmen)" class="w-8 h-8 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-95 flex items-center justify-center font-extrabold text-sm text-white shrink-0 transition shadow">₹</button>
+        <button type="button" onclick="toggleSummaryDrawer()" title="Show Summary (Total Outstanding, Debtors, Salesmen)" class="w-12 h-12 shrink-0 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-95 flex items-center justify-center font-extrabold text-sm text-white shrink-0 transition shadow"><img src="data:image/jpeg;base64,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" alt="Safari" class="w-full h-full rounded-xl object-cover" /></button>
         <div class="min-w-0">
-          <h1 class="text-sm sm:text-base font-bold leading-tight truncate">Debtor Outstanding Manager</h1>
+          <h1 class="text-sm sm:text-base font-bold leading-tight truncate">TAPI SALES</h1>
           <p class="text-[10px] sm:text-[11px] text-slate-300 leading-tight truncate" id="activeUserLabel">User: Admin (Full Access)</p>
         </div>
       </div>
@@ -145,7 +151,7 @@ th, td { border-bottom: 1px solid #e2e8f0; padding: 8px 10px; }
   <aside id="summaryDrawer" class="hidden fixed top-0 right-0 bottom-0 z-50 w-72 max-w-[85vw] bg-white shadow-2xl border-l border-slate-200 flex flex-col animate-fade-in">
     <div class="px-4 py-3.5 bg-slate-900 text-white flex items-center justify-between">
       <div class="flex items-center gap-2">
-        <div class="w-7 h-7 rounded-lg bg-emerald-500 flex items-center justify-center font-extrabold text-sm">₹</div>
+        <img src="data:image/jpeg;base64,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" alt="Safari" class="w-10 h-10 rounded-lg object-cover" />
         <span class="text-sm font-bold">Summary &amp; Menu</span>
       </div>
       <button type="button" onclick="closeSummaryDrawer()" class="p-1 rounded-lg hover:bg-white/15 text-sm">✕</button>
@@ -933,30 +939,8 @@ th, td { border-bottom: 1px solid #e2e8f0; padding: 8px 10px; }
     // Login / Logout Logic
     function handleLoginSubmit(e) {
       e.preventDefault();
-      const uid = (document.getElementById('loginUserId')?.value || '').trim().toLowerCase();
-      const pwd = (document.getElementById('loginPassword')?.value || '').trim();
-      const errEl = document.getElementById('loginErrorMsg');
-
-      const matched = users.find(u => (u.name || '').trim().toLowerCase() === uid || (u.id || '').trim().toLowerCase() === uid);
-      if (!matched) {
-        if (errEl) { errEl.textContent = 'User ID not found. Please check your credentials.'; errEl.classList.remove('hidden'); }
-        return;
-      }
-      if (matched.email) { if (errEl) { errEl.textContent = 'Is user ke liye Sign in with Google use karein.'; errEl.classList.remove('hidden'); } return; }
-      const expectedPin = String(matched.pin || (matched.role === 'admin' ? '1234' : '')).trim();
-      if (expectedPin && pwd !== expectedPin) {
-        if (errEl) { errEl.textContent = 'Incorrect Password / PIN. Please try again.'; errEl.classList.remove('hidden'); }
-        return;
-      }
-
-      if (errEl) errEl.classList.add('hidden');
-      activeUser = matched;
-      localStorage.setItem(ACTIVE_USER_KEY, matched.id);
-      sessionStorage.setItem(AUTH_SESSION_KEY, '1');
-      document.getElementById('loginOverlay')?.classList.add('hidden');
-      document.getElementById('loginPassword').value = '';
-      renderAll();
-      showToast(`Welcome, ${matched.name}!`);
+      const el = document.getElementById('loginErrorMsg');
+      if (el) { el.textContent = 'Internet check karke page reload karein.'; el.classList.remove('hidden'); }
     }
 
     function logoutUser() {
@@ -3197,6 +3181,8 @@ th, td { border-bottom: 1px solid #e2e8f0; padding: 8px 10px; }
         toggleUserSalesmanField();
       }));
       box.querySelectorAll('.u-del').forEach(b => b.addEventListener('click', () => {
+        if (!confirm('Is user ko delete karein?')) return;
+        window.fbRemoveAllowedUser?.(users.find(x => x.id === b.dataset.del)?.email);
         users = users.filter(x => x.id !== b.dataset.del);
         if (activeUser?.id === b.dataset.del) activeUser = users[0];
         saveUsers();
@@ -6089,8 +6075,10 @@ document.getElementById('deskTableBody')?.closest('table').classList.add('dk-fit
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
   import {
     getAuth,
-    GoogleAuthProvider,
-    signInWithPopup,
+    signInWithEmailAndPassword,
+    createUserWithEmailAndPassword,
+    setPersistence,
+    browserSessionPersistence,
     signOut,
     onAuthStateChanged
   } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
@@ -6119,28 +6107,28 @@ document.getElementById('deskTableBody')?.closest('table').classList.add('dk-fit
   const app = initializeApp(firebaseConfig);
   const auth = getAuth(app);
   const db = getFirestore(app);
-  const provider = new GoogleAuthProvider();
 
-  // 1. Login screen par "Sign in with Google" button add karein
-  const loginForm = document.querySelector('#loginOverlay form');
-  if (loginForm && !document.getElementById('fbGoogleLoginBtn')) {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.id = 'fbGoogleLoginBtn';
-    btn.className = 'w-full py-2.5 mt-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold shadow transition flex items-center justify-center gap-2';
-    btn.textContent = 'Sign in with Google (Authorized Email)';
-    btn.onclick = async () => {
-      try {
-        await signInWithPopup(auth, provider);
-      } catch (err) {
-        const errEl = document.getElementById('loginErrorMsg');
-        if (errEl) {
-          errEl.textContent = 'Login fail: ' + err.message;
-          errEl.classList.remove('hidden');
-        }
-      }
-    };
-    loginForm.appendChild(btn);
+  // 1. User ID + password login (dono compulsory)
+  const toId = v => { v = String(v || '').replace(/\s+/g, '').toLowerCase(); return !v || v.includes('@') ? v : v + '@tapisales.local'; };
+  setPersistence(auth, browserSessionPersistence);
+  window.handleLoginSubmit = async e => {
+    e.preventDefault();
+    const errEl = document.getElementById('loginErrorMsg');
+    errEl.classList.add('hidden');
+    try {
+      await setPersistence(auth, browserSessionPersistence);
+      await signInWithEmailAndPassword(auth, toId(document.getElementById('loginUserId').value), document.getElementById('loginPassword').value);
+      document.getElementById('loginPassword').value = '';
+    } catch (err) {
+      errEl.textContent = /invalid|wrong|not-found/.test(err.code) ? 'User ID ya password galat hai.' : 'Login fail: ' + err.message;
+      errEl.classList.remove('hidden');
+    }
+  };
+  const creator = getAuth(initializeApp(firebaseConfig, 'creator'));
+  const pinBox = document.getElementById('inputUserPin');
+  if (pinBox) {
+    const l = pinBox.closest('div').querySelector('label');
+    if (l) l.textContent = 'Password (naye user ke liye, kam se kam 6)';
   }
 
   // 2. Users & Permissions Manager form me Email field add karein
@@ -6148,8 +6136,8 @@ document.getElementById('deskTableBody')?.closest('table').classList.add('dk-fit
   if (userNameInput && !document.getElementById('inputUserEmail')) {
     const wrap = document.createElement('div');
     wrap.innerHTML = `
-      <label class="block text-xs font-semibold text-slate-600 mb-1">Authorized Gmail (Firebase Login) *</label>
-      <input id="inputUserEmail" type="email" placeholder="e.g. staff@gmail.com" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl" />
+      <label class="block text-xs font-semibold text-slate-600 mb-1">Login User ID *</label>
+      <input id="inputUserEmail" type="text" placeholder="e.g. shivam" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl" />
     `;
     userNameInput.closest('div').after(wrap);
   }
@@ -6207,7 +6195,7 @@ document.getElementById('deskTableBody')?.closest('table').classList.add('dk-fit
   const origSaveUser = window.saveUser;
   window.saveUser = async function (e) {
     if (e) e.preventDefault();
-    const email = (document.getElementById('inputUserEmail')?.value || '').trim().toLowerCase();
+    const email = toId(document.getElementById('inputUserEmail')?.value);
     const name = (document.getElementById('inputUserName')?.value || '').trim();
     const role = (document.getElementById('inputUserRole')?.value || 'salesman').toLowerCase();
     const salesman = role === 'admin' ? '' : (document.getElementById('inputUserSalesman')?.value || '').trim();
@@ -6215,6 +6203,20 @@ document.getElementById('deskTableBody')?.closest('table').classList.add('dk-fit
     document.querySelectorAll('input[id^="perm_"]').forEach(c => perms[c.id.slice(5)] = c.checked);
     const editId = document.getElementById('editUserId').value;
 
+    const pass = pinBox.value.trim();
+    if (!email) return alert('Login User ID zaroori hai.');
+    if (!editId && pass.length < 6) return alert('Password kam se kam 6 akshar ka rakhein.');
+    if (pass) {
+      if (pass.length < 6) return alert('Password kam se kam 6 akshar ka rakhein.');
+      try {
+        await createUserWithEmailAndPassword(creator, email, pass);
+        await signOut(creator);
+      } catch (err) {
+        if (err.code !== 'auth/email-already-in-use') return alert('User nahi bana: ' + err.message);
+        alert('Ye User ID pehle se hai, purana password hi chalega.');
+      }
+    }
+    pinBox.value = '';
     if (typeof origSaveUser === 'function') origSaveUser(e);
     const saved = editId ? users.find(u => u.id === editId) : users[users.length - 1];
     if (saved && email) { saved.email = email; saveUsers(); }
