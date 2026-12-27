@@ -2280,23 +2280,25 @@ th, td { border-bottom: 1px solid #e2e8f0; padding: 8px 10px; }
       })).sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.receiptNo.localeCompare(a.receiptNo));
     }
 
-    let entryView = false;
+    let entryView = false, oaView = false;
+    const isTallyOA = r => r.mode === 'Tally' && r.receiptNo === 'On Account';
     const ENTRY_KEY = 'debtor_entry_done_v1';
     const entryList = () => { try { return JSON.parse(localStorage.getItem(ENTRY_KEY)) || []; } catch (e) { return []; } };
     const entryId = r => r.receiptNo + '|' + normalizePartyKey(r.partyName);
-    function entryControls(tbody, count) {
+    function entryControls(tbody, count, oaCount) {
       let bar = document.getElementById('entryBar');
       if (!bar) {
         bar = document.createElement('div');
         bar.id = 'entryBar';
         bar.className = 'flex gap-2 items-center p-2';
-        bar.innerHTML = '<button type="button" id="entryFolderBtn" class="px-3 py-1.5 rounded-lg bg-amber-500 text-white text-xs font-bold"></button><button type="button" id="entrySaveBtn" class="px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-bold">Save</button>';
+        bar.innerHTML = '<button type="button" id="entryFolderBtn" class="px-3 py-1.5 rounded-lg bg-amber-500 text-white text-xs font-bold"></button><button type="button" id="oaFolderBtn" class="px-3 py-1.5 rounded-lg bg-indigo-700 text-white text-xs font-bold"></button><button type="button" id="entrySaveBtn" class="px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-bold">Save</button>';
         tbody.closest('table').before(bar);
         const th = document.createElement('th');
         th.className = 'py-2 px-3 text-left';
         th.textContent = 'Entry';
         tbody.closest('table').querySelector('thead tr').prepend(th);
-        document.getElementById('entryFolderBtn').onclick = () => { entryView = !entryView; renderPaymentsReport(); };
+        document.getElementById('entryFolderBtn').onclick = () => { entryView = !entryView; oaView = false; renderPaymentsReport(); };
+        document.getElementById('oaFolderBtn').onclick = () => { oaView = !oaView; entryView = false; renderPaymentsReport(); };
         document.getElementById('entrySaveBtn').onclick = () => {
           const off = [...tbody.querySelectorAll('.entry-tick:not(:checked)')].map(c => c.dataset.id);
           localStorage.setItem(ENTRY_KEY, JSON.stringify(entryList().filter(x => !off.includes(x))));
@@ -2306,12 +2308,15 @@ th, td { border-bottom: 1px solid #e2e8f0; padding: 8px 10px; }
       }
       document.getElementById('entryFolderBtn').textContent = entryView ? '← Payments Report' : `📁 Entry (${count})`;
       document.getElementById('entrySaveBtn').classList.toggle('hidden', !entryView);
+      document.getElementById('oaFolderBtn').textContent = oaView ? '← Payments Report' : `On Account (${oaCount})`;
     }
 
     function renderPaymentsReport() {
       const tbody = document.getElementById('paymentsReportBody');
       if (!tbody) return;
-      const rows = collectGroupedReceipts();
+      const all = collectGroupedReceipts();
+      const oaRows = all.filter(isTallyOA);
+      const rows = oaView ? oaRows : all.filter(r => !isTallyOA(r));
 
       let totRec = 0, totDisc = 0;
       rows.forEach(r => {
@@ -2323,8 +2328,8 @@ th, td { border-bottom: 1px solid #e2e8f0; padding: 8px 10px; }
       document.getElementById('repTotalSettled').textContent = formatINR(totRec + totDisc);
 
       const done = new Set(entryList());
-      entryControls(tbody, rows.filter(r => done.has(entryId(r))).length);
-      const shown = rows.filter(r => done.has(entryId(r)) === entryView);
+      entryControls(tbody, all.filter(r => !isTallyOA(r) && done.has(entryId(r))).length, oaRows.length);
+      const shown = oaView ? rows : rows.filter(r => done.has(entryId(r)) === entryView);
 
       if (shown.length === 0) {
         tbody.innerHTML = '<tr><td colspan="11" class="py-8 text-center text-slate-400">No payments found.</td></tr>';
@@ -2364,6 +2369,8 @@ th, td { border-bottom: 1px solid #e2e8f0; padding: 8px 10px; }
         renderPaymentsReport();
         showToast('Entry folder me chala gaya.');
       });
+      // Tally ka On Account sirf dekhne ke liye: tick/Edit/Del nahi
+      if (oaView) tbody.querySelectorAll('.entry-tick, .rep-edit-btn, .rep-del-btn').forEach(el => el.remove());
       tbody.querySelectorAll('.rv-open-btn').forEach(btn => {
         btn.addEventListener('click', () => openReceiptViewModal(decodeURIComponent(btn.dataset.rvNo), decodeURIComponent(btn.dataset.rvParty)));
       });
@@ -2463,7 +2470,7 @@ th, td { border-bottom: 1px solid #e2e8f0; padding: 8px 10px; }
     }
 
     function exportPaymentsReportCSV() {
-      const rows = collectGroupedReceipts();
+      const rows = collectGroupedReceipts().filter(r => isTallyOA(r) === oaView);
       const lines = ['Receipt No,Date,Party Name,Salesman,Bill No,Mode,Note,Received,Discount,Settled'];
       rows.forEach(r => {
         lines.push(`"${r.receiptNo}","${formatDisplayDate(r.date)}","${r.partyName}","${r.salesman}","${r.billNo}","${r.mode}","${(r.note || '').replace(/"/g, '""')}",${r.received},${r.discount},${round2(r.received + r.discount)}`);
