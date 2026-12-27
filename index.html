@@ -4923,7 +4923,10 @@ th, td { border-bottom: 1px solid #e2e8f0; padding: 8px 10px; }
         tpMessage('Item Sync complete: '+names.length+' stock item names save hue.',true);
       }else{
         const old=new Map((bills||[]).map(b=>[normalizePartyKey(b.partyName)+'|'+String(b.billNo).replace(/\s+/g,'').toUpperCase(),b]));
-        const incoming=rows.map((r,i)=>{
+        const refOf=r=>String(r.billNo||r.billRef||r.voucherNo||r.reference||'').trim();
+        const isOA=r=>/on\s*account/i.test(refOf(r)||String(r.billType||r.type||''));
+        const tallyOA=rows.filter(isOA).map((r,i)=>({id:'tally_oa_'+Date.now()+'_'+i,source:'tally',receiptNo:'On Account',partyName:String(r.partyName||r.party||r.ledgerName||'').trim(),date:r.billDate||r.date||todayISO(),amount:round2(Math.abs(Number(r.outstanding??r.pending??r.amount??0)||0)),mode:'Tally',note:''})).filter(x=>x.partyName&&x.amount>0);
+        const incoming=rows.filter(r=>!isOA(r)).map((r,i)=>{
           const partyName=String(r.partyName||r.party||r.ledgerName||'').trim();
           const billNo=String(r.billNo||r.billRef||r.voucherNo||r.reference||'').trim();
           const outstanding=Math.abs(Number(r.outstanding??r.pending??r.amount??r.billAmount??0)||0);
@@ -4938,7 +4941,9 @@ th, td { border-bottom: 1px solid #e2e8f0; padding: 8px 10px; }
         if(!incoming.length)throw new Error('Valid outstanding bills nahi mile.');
         old.forEach(o=>{if(o.source!=='tally')incoming.push(o);else if((o.payments||[]).length)incoming.push({...o,paidAmount:o.billAmount,tallyOutstanding:0})});
         if(!incoming.length)throw new Error('Valid outstanding bills nahi mile.');
-        bills=incoming;saveData();renderAll();
+        bills=incoming;saveData();
+        if(d.onAccountIncluded||tallyOA.length){onAccountEntries=[...onAccountEntries.filter(o=>!String(o.id).startsWith('tally_oa_')),...tallyOA];saveOnAccount();}
+        renderAll();
         tpMessage('Outstanding Sync complete: '+incoming.length+' bills import/update hue. Tally ke negative amount ko positive outstanding maana gaya; matched app payments preserve kiye gaye.',true);
       }
     }catch(e){tpMessage('Sync failed: '+e.message+'. Helper aur Tally Prime check karein.');}
@@ -5798,7 +5803,18 @@ button:active { transform: scale(.94); }
   renderPartyLedger = function () {
     base();
     const o = document.querySelector('#lgOut table');
-    if (o && $('ledgerModal').dataset.tab === 'out') foot(o, 'Total', [formatINR(sumCol(o, 3)), formatINR(sumCol(o, 4))]);
+    if (o && $('ledgerModal').dataset.tab === 'out') {
+      foot(o, 'Total', [formatINR(sumCol(o, 3)), formatINR(sumCol(o, 4))]);
+      const key = normalizePartyKey(activeLedgerParty);
+      const oa = onAccountEntries.filter(x => normalizePartyKey(x.partyName) === key && Number(x.amount) > 0);
+      if (oa.length) {
+        const cr = oa.reduce((t, x) => t + Number(x.amount), 0);
+        const net = bills.filter(x => normalizePartyKey(x.partyName) === key).reduce((t, x) => t + Math.max(0, getOutstanding(x)), 0) - cr;
+        const row = (date, label, amt) => '<tr><td class="px-3 py-2 whitespace-nowrap">' + date + '</td><td class="px-3" colspan="3">' + label + '</td><td class="px-3 text-right">' + amt + '</td></tr>';
+        o.tFoot.insertAdjacentHTML('beforeend', oa.map(x => row(formatDisplayDate(x.date), 'On Account', formatINR(x.amount) + ' Cr')).join('')
+          + row('', 'Net Baaki (sab bills − On Account)', formatINR(Math.abs(net)) + (net >= 0 ? ' Dr' : ' Cr')));
+      }
+    }
     const b = document.querySelector('#lgBook table');
     if (b && $('ledgerModal').dataset.tab === 'ledger') foot(b, 'Total', [formatINR(sumCol(b, 3)), formatINR(sumCol(b, 4)), '']);
   };
