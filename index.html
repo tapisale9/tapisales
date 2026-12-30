@@ -6141,7 +6141,6 @@ document.getElementById('deskTableBody')?.closest('table').classList.add('dk-fit
     getAuth,
     signInWithEmailAndPassword,
     createUserWithEmailAndPassword,
-    sendEmailVerification,
     sendPasswordResetEmail,
     setPersistence,
     browserLocalPersistence,
@@ -6304,7 +6303,6 @@ document.getElementById('deskTableBody')?.closest('table').classList.add('dk-fit
     if (pass) {
       try {
         await createUserWithEmailAndPassword(creator, email, pass);
-        await sendEmailVerification(creator.currentUser);
         await signOut(creator);
       } catch (err) {
         if (err.code !== 'auth/email-already-in-use') return alert('User nahi bana: ' + err.message);
@@ -6340,14 +6338,6 @@ document.getElementById('deskTableBody')?.closest('table').classList.add('dk-fit
       return;
     }
 
-    if (!user.emailVerified) {
-      let msg = 'Email verify nahi hai. Verification link bhej diya hai (Spam bhi dekhein). Link dabakar dobara Sign In karein.';
-      try { await sendEmailVerification(user); } catch (e) { msg = 'Email verify nahi hai. Pehle bheja hua link dabayein, ya thodi der baad try karein.'; }
-      await signOut(auth);
-      document.getElementById('loginOverlay')?.classList.remove('hidden');
-      show(msg);
-      return;
-    }
 
     if (localStorage.getItem(PW_OK) !== user.uid) {
       sessionStorage.removeItem('debtor_auth_logged_in_v1');
