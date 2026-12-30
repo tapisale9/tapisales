@@ -6139,11 +6139,8 @@ document.getElementById('deskTableBody')?.closest('table').classList.add('dk-fit
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
   import {
     getAuth,
-    GoogleAuthProvider,
-    signInWithPopup,
-    EmailAuthProvider,
-    linkWithCredential,
-    reauthenticateWithCredential,
+    signInWithEmailAndPassword,
+    createUserWithEmailAndPassword,
     sendEmailVerification,
     sendPasswordResetEmail,
     setPersistence,
@@ -6185,23 +6182,18 @@ document.getElementById('deskTableBody')?.closest('table').classList.add('dk-fit
     e.preventDefault();
     const errEl = document.getElementById('loginErrorMsg');
     errEl.classList.add('hidden');
+    const mail = toId(document.getElementById('loginUserId').value);
     const pwd = document.getElementById('loginPassword').value;
     localStorage.removeItem(PW_OK);
     try {
-      const g = new GoogleAuthProvider();
-      g.setCustomParameters({ prompt: 'select_account' });
-      const { user } = await signInWithPopup(auth, g);
-      const cred = EmailAuthProvider.credential(user.email, pwd);
-      // pehli baar: password set hoga, uske baad wahi check hoga
-      if (user.providerData.some(x => x.providerId === 'password')) await reauthenticateWithCredential(user, cred);
-      else await linkWithCredential(user, cred);
+      const { user } = await signInWithEmailAndPassword(auth, mail, pwd);
       localStorage.setItem(PW_OK, user.uid);
       localStorage.setItem('tapi_login_at', Date.now());
       document.getElementById('loginPassword').value = '';
       await enter(user);
     } catch (err) {
       if (auth.currentUser) await signOut(auth);
-      errEl.textContent = /invalid-cred|wrong-password/.test(err.code) ? 'Password galat hai.' : 'Login fail: ' + err.message;
+      errEl.textContent = /invalid|wrong-password|not-found/.test(err.code) ? 'Email ya password galat hai.' : 'Login fail: ' + err.message;
       errEl.classList.remove('hidden');
     }
   };
@@ -6210,23 +6202,29 @@ document.getElementById('deskTableBody')?.closest('table').classList.add('dk-fit
   const idBox = document.getElementById('loginUserId');
   if (idBox) {
     const form = idBox.closest('form');
-    idBox.closest('div').remove();
+    idBox.type = 'email';
+    idBox.placeholder = 'Email';
+    idBox.closest('div').querySelector('label').textContent = 'Email';
     document.getElementById('loginPassword').placeholder = 'Password (kam se kam 6)';
-    form.querySelector('button[type="submit"]').textContent = 'Google se verify karke Login';
+    form.querySelector('button[type="submit"]').textContent = 'Sign In';
     const forgot = document.createElement('button');
     forgot.type = 'button';
     forgot.className = 'w-full text-xs font-semibold text-slate-600 underline';
-    forgot.textContent = 'Password bhool gaye?';
+    forgot.textContent = 'Password set karein / bhool gaye?';
     forgot.onclick = async () => {
-      const mail = toId(prompt('Apna Gmail likhein'));
-      if (!mail) return;
+      const mail = toId(idBox.value);
+      if (!mail) return show('Pehle apna email likhein.');
       try { await sendPasswordResetEmail(auth, mail); show('Reset link email par bhej diya hai.'); }
       catch (err) { show('Link nahi gaya: ' + err.message); }
     };
     form.appendChild(forgot);
   }
   const pinBox = document.getElementById('inputUserPin');
-  if (pinBox) pinBox.closest('div').classList.add('hidden');
+  if (pinBox) {
+    const l = pinBox.closest('div').querySelector('label');
+    if (l) l.textContent = 'Password (naye user ke liye, kam se kam 6)';
+  }
+  const creator = getAuth(initializeApp(firebaseConfig, 'creator'));
 
   // 2. Users & Permissions Manager form me Email field add karein
   const userNameInput = document.getElementById('inputUserName');
@@ -6300,7 +6298,20 @@ document.getElementById('deskTableBody')?.closest('table').classList.add('dk-fit
     document.querySelectorAll('input[id^="perm_"]').forEach(c => perms[c.id.slice(5)] = c.checked);
     const editId = document.getElementById('editUserId').value;
 
-    if (!email) return alert('Gmail zaroori hai.');
+    if (!email) return alert('Email zaroori hai.');
+    const pass = pinBox.value.trim();
+    if (!editId && pass.length < 6) return alert('Password kam se kam 6 akshar ka rakhein.');
+    if (pass) {
+      try {
+        await createUserWithEmailAndPassword(creator, email, pass);
+        await sendEmailVerification(creator.currentUser);
+        await signOut(creator);
+      } catch (err) {
+        if (err.code !== 'auth/email-already-in-use') return alert('User nahi bana: ' + err.message);
+        alert('Ye email pehle se hai. Login screen se password set karein.');
+      }
+    }
+    pinBox.value = '';
     pinBox.value = '';
     if (typeof origSaveUser === 'function') origSaveUser(e);
     const saved = editId ? users.find(u => u.id === editId) : users[users.length - 1];
